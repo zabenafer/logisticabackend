@@ -28,7 +28,6 @@ public class UserAccount {
   @JsonIgnore
   private String passwordHash;
 
-
   // Roles: ADMIN, OPERADOR, CHOFER, etc.
   @ElementCollection(fetch = FetchType.EAGER)
   @CollectionTable(name = "user_roles", joinColumns = @JoinColumn(name = "user_id"))
@@ -36,8 +35,8 @@ public class UserAccount {
   @Enumerated(EnumType.STRING)
   private Set<Role> roles = new HashSet<>();
 
-  @ManyToOne(optional = false)
-  @JoinColumn(name = "transportista_id")
+  @ManyToOne(optional = true)
+  @JoinColumn(name = "transportista_id", nullable = true)
   private Transportista transportista;
 
   private boolean enabled = true;

@@ -20,76 +20,94 @@ import jakarta.servlet.http.HttpServletRequest;
 @RequestMapping("/api/auth")
 public class AuthController {
 
-	  private final AuthService authService;
-	  private final RefreshTokenService refreshSvc;
-	  private final JwtService jwt;
+	private final AuthService authService;
+	private final RefreshTokenService refreshSvc;
+	private final JwtService jwt;
+	private static final String REFRESH_COOKIE_NAME = "refreshToken";
+	private static final String REFRESH_COOKIE_PATH = "/api/auth";
+	private static final String LEGACY_REFRESH_COOKIE_PATH = "/api/auth/refresh";
 
-	  public AuthController(AuthService authService, RefreshTokenService refreshSvc, JwtService jwt) {
-	    this.authService = authService;
-	    this.refreshSvc = refreshSvc;
-	    this.jwt = jwt;
-	  }
+	public AuthController(AuthService authService, RefreshTokenService refreshSvc, JwtService jwt) {
+		this.authService = authService;
+		this.refreshSvc = refreshSvc;
+		this.jwt = jwt;
+	}
 
-	  @PostMapping("/login")
-	  public ResponseEntity<LoginResponse> login(@RequestBody LoginRequest req, HttpServletRequest httpReq) {
-	    var result = authService.login(req.usernameOrEmail(), req.password());
+	private ResponseCookie buildRefreshCookie(String value) {
+		return ResponseCookie.from(REFRESH_COOKIE_NAME, value)
+				.httpOnly(true)
+				.secure(false)                 // 🔒 poner true en PROD (HTTPS)
+				.sameSite("Strict")
+				.path(REFRESH_COOKIE_PATH)
+				.maxAge(Duration.ofDays(jwt.getRefreshDays()))
+				.build();
+	}
 
-	    String ua = httpReq.getHeader("User-Agent");
-	    String ip = httpReq.getRemoteAddr();
-	    String refreshToken = refreshSvc.issue(result.user(), ua, ip);
+	private ResponseCookie buildClearCookie(String path) {
+		return ResponseCookie.from(REFRESH_COOKIE_NAME, "")
+				.httpOnly(true)
+				.secure(false)                 // 🔒 poner true en PROD (HTTPS)
+				.sameSite("Strict")
+				.path(path)
+				.maxAge(0)
+				.build();
+	}
 
-	    ResponseCookie cookie = ResponseCookie.from("refreshToken", refreshToken)
-	        .httpOnly(true)
-	        .secure(false)                 // 🔒 poner true en PROD (HTTPS)
-	        .sameSite("Strict")
-	        .path("/api/auth/refresh")     // la cookie solo viaja a /refresh
-	        .maxAge(Duration.ofDays(jwt.getRefreshDays()))
-	        .build();
+	@PostMapping("/login")
+	public ResponseEntity<LoginResponse> login(@RequestBody LoginRequest req, HttpServletRequest httpReq) {
+		var result = authService.login(req.usernameOrEmail(), req.password());
 
-	    return ResponseEntity.ok()
-	        .header(HttpHeaders.SET_COOKIE, cookie.toString())
-	        .body(result.body());
-	  }
+		String ua = httpReq.getHeader("User-Agent");
+		String ip = httpReq.getRemoteAddr();
+		String refreshToken = refreshSvc.issue(result.user(), ua, ip);
 
-	  @PostMapping("/refresh")
-	  public ResponseEntity<Map<String, Object>> refresh(
-	      @CookieValue(name = "refreshToken", required = false) String rt,
-	      HttpServletRequest req) {
+		ResponseCookie cookie = buildRefreshCookie(refreshToken);
 
-	    if (rt == null) throw new BadCredentialsException("Refresh no presente");
+		HttpHeaders headers = new HttpHeaders();
+		headers.add(HttpHeaders.SET_COOKIE, cookie.toString());
+		// Limpia una posible cookie vieja con path legacy
+		headers.add(HttpHeaders.SET_COOKIE, buildClearCookie(LEGACY_REFRESH_COOKIE_PATH).toString());
 
-	    var rotated = refreshSvc.rotate(rt, req.getHeader("User-Agent"), req.getRemoteAddr());
-	    String newAccess = jwt.generateAccessToken(rotated.user());
+		return ResponseEntity.ok()
+				.headers(headers)
+				.body(result.body());
+	}
 
-	    ResponseCookie cookie = ResponseCookie.from("refreshToken", rotated.newRefreshToken())
-	        .httpOnly(true)
-	        .secure(false)                 // 🔒 true en PROD (HTTPS)
-	        .sameSite("Strict")
-	        .path("/api/auth/refresh")
-	        .maxAge(Duration.ofDays(jwt.getRefreshDays()))
-	        .build();
+	@PostMapping("/refresh")
+	public ResponseEntity<Map<String, Object>> refresh(
+	  @CookieValue(name = "refreshToken", required = false) String rt,
+	  HttpServletRequest req) {
 
-	    return ResponseEntity.ok()
-	        .header(HttpHeaders.SET_COOKIE, cookie.toString())
-	        .body(Map.of("accessToken", newAccess));
-	  }
+		if (rt == null) throw new BadCredentialsException("Refresh no presente");
 
-	  @PostMapping("/logout")
-	  public ResponseEntity<Void> logout(
-	      @CookieValue(name = "refreshToken", required = false) String rt) {
+		var rotated = refreshSvc.rotate(rt, req.getHeader("User-Agent"), req.getRemoteAddr());
+		String newAccess = jwt.generateAccessToken(rotated.user());
 
-	    if (rt != null) refreshSvc.revoke(rt);
+		ResponseCookie cookie = buildRefreshCookie(rotated.newRefreshToken());
 
-	    ResponseCookie clear = ResponseCookie.from("refreshToken", "")
-	        .httpOnly(true)
-	        .secure(false)                 // 🔒 true en PROD (HTTPS)
-	        .sameSite("Strict")
-	        .path("/api/auth/refresh")
-	        .maxAge(0)
-	        .build();
+		HttpHeaders headers = new HttpHeaders();
+		headers.add(HttpHeaders.SET_COOKIE, cookie.toString());
+		// Limpia una posible cookie vieja con path legacy
+		headers.add(HttpHeaders.SET_COOKIE, buildClearCookie(LEGACY_REFRESH_COOKIE_PATH).toString());
 
-	    return ResponseEntity.noContent()
-	        .header(HttpHeaders.SET_COOKIE, clear.toString())
-	        .build();
-	  }
+		return ResponseEntity.ok()
+				.headers(headers)
+				.body(Map.of("accessToken", newAccess));
+		// ===== FIN CAMBIO NUEVO =====
+	}
+
+	@PostMapping("/logout")
+	public ResponseEntity<Void> logout(
+	  @CookieValue(name = "refreshToken", required = false) String rt) {
+
+		if (rt != null) refreshSvc.revoke(rt);
+
+		HttpHeaders headers = new HttpHeaders();
+		headers.add(HttpHeaders.SET_COOKIE, buildClearCookie(REFRESH_COOKIE_PATH).toString());
+		headers.add(HttpHeaders.SET_COOKIE, buildClearCookie(LEGACY_REFRESH_COOKIE_PATH).toString());
+
+		return ResponseEntity.noContent()
+				.headers(headers)
+				.build();
+		}
 }

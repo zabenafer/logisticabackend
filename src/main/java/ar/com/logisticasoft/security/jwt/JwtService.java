@@ -30,8 +30,14 @@ public class JwtService {
     Map<String, Object> claims = new HashMap<>();
     claims.put("username", user.getUsername());
     claims.put("email", user.getEmail());
-    claims.put("tid", user.getTransportista().getId());
+    if (user.getTransportista() != null) {
+      claims.put("tid", user.getTransportista().getId());
+    }
     claims.put("roles", user.getRoles().stream().map(Enum::name).toList());
+
+    if (user.getTransportista() != null) {
+      claims.put("tid", user.getTransportista().getId());
+    }
 
     return Jwts.builder()
         .setSubject(String.valueOf(user.getId()))
@@ -66,6 +72,7 @@ public class JwtService {
 
   public Long getTransportistaId(String token) {
     Object tid = getClaims(token).get("tid");
+    if (tid == null) return null;
     if (tid instanceof Integer i) return i.longValue();
     if (tid instanceof Long l) return l;
     return Long.valueOf(tid.toString());

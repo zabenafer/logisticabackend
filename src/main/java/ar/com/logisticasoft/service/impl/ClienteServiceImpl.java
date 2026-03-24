@@ -41,14 +41,31 @@ public class ClienteServiceImpl implements ClienteService {
 	@Override
 	@Transactional(readOnly = true)
 	public List<ClienteDTO> listarTodos() {
-		Long tid = tenant.currentTransportistaId();
-		return clienteRepository.findByTransportistaId(tid).stream().map(clienteMapper::toDTO).toList();
+
+		List<Cliente> clientes;
+
+		if (tenant.isAdmin()) {
+			clientes = clienteRepository.findAll(Sort.by(Sort.Direction.ASC, "nombre"));
+		} else {
+			Long tid = tenant.currentTransportistaIdRequired();
+			clientes = clienteRepository.findByTransportistaId(tid);
+		}
+
+		return clientes.stream()
+				.map(clienteMapper::toDTO)
+				.toList();
 	}
 
 	@Override
 	@Transactional(readOnly = true)
 	public ClienteDTO buscarPorId(Long id) {
-		Long tid = tenant.currentTransportistaId();
+		if (tenant.isAdmin()) {
+			return clienteRepository.findById(id)
+					.map(clienteMapper::toDTO)
+					.orElse(null);
+		}
+
+		Long tid = tenant.currentTransportistaIdRequired();
 		return clienteRepository.findByIdAndTransportista_Id(id, tid)
 				.map(clienteMapper::toDTO)
 				.orElse(null);
@@ -57,7 +74,16 @@ public class ClienteServiceImpl implements ClienteService {
 	@Override
 	@Transactional
 	public ClienteDTO guardar(ClienteDTO dto) {
-		Long tid = tenant.currentTransportistaId();
+		Long tid;
+
+		if (tenant.isAdmin()) {
+			if (dto.getTransportistaId() == null) {
+				throw new IllegalArgumentException("Para ADMIN, transportistaId es obligatorio al crear un cliente");
+			}
+			tid = dto.getTransportistaId();
+		} else {
+			tid = tenant.currentTransportistaIdRequired();
+		}
 		Cliente cliente = clienteMapper.toEntity(dto);
 		cliente.setTransportista(transportistaRepository.getReferenceById(tid));
         if (dto.getLocalidadId() != null) {
@@ -73,9 +99,16 @@ public class ClienteServiceImpl implements ClienteService {
 	@Override
 	@Transactional
 	public ClienteDTO modificar(Long id, ClienteDTO dto) {
-		Long tid = tenant.currentTransportistaId();
-        Cliente existente = clienteRepository.findByIdAndTransportista_Id(id, tid)
-                .orElseThrow(() -> new NotFoundException("Cliente no encontrado con id " + id));
+		Cliente existente;
+
+		if (tenant.isAdmin()) {
+			existente = clienteRepository.findById(id)
+					.orElseThrow(() -> new NotFoundException("Cliente no encontrado con id " + id));
+		} else {
+			Long tid = tenant.currentTransportistaIdRequired();
+			existente = clienteRepository.findByIdAndTransportista_Id(id, tid)
+					.orElseThrow(() -> new NotFoundException("Cliente no encontrado con id " + id));
+		}
 
         if (dto.getNombre() != null) existente.setNombre(dto.getNombre());
         if (dto.getApellido() != null) existente.setApellido(dto.getApellido());
@@ -96,30 +129,39 @@ public class ClienteServiceImpl implements ClienteService {
 	@Override
 	@Transactional
 	public boolean eliminar(Long id) {
-		Long tid = tenant.currentTransportistaId();
-		if (!clienteRepository.existsByIdAndTransportista_Id(id, tid)) return false;
-			clienteRepository.deleteByIdAndTransportista_Id(id, tid);
+		if (tenant.isAdmin()) {
+			if (!clienteRepository.existsById(id)) return false;
+			clienteRepository.deleteById(id);
 			return true;
+		}
+
+		Long tid = tenant.currentTransportistaIdRequired();
+		if (!clienteRepository.existsByIdAndTransportista_Id(id, tid)) return false;
+
+		clienteRepository.deleteByIdAndTransportista_Id(id, tid);
+		return true;
 	}
 
 	@Override	
 	@Transactional(readOnly = true)
 	public List<ClienteDTO> listarPorTransportista() {
-		Long tid = tenant.currentTransportistaId();
-		List<Cliente> clientes = clienteRepository.findByTransportistaId(tid);
-        return clientes.stream()
-                .map(clienteMapper::toDTO)
-                .collect(Collectors.toList());
+		return listarTodos();
 	}
 	
 	 @Override
 	 public Page<ClienteDTO> buscar(String q, int page, int size) {
-	   Long tid = tenant.currentTransportistaId();
-	   String term = (q == null) ? "" : q.trim();
-	   Pageable pageable = PageRequest.of(page, size, Sort.by("nombre").ascending());
-	   Page<Cliente> res = (tid == null)
-	       ? clienteRepository.findByNombreContainingIgnoreCase(term, pageable)
-	       : clienteRepository.findByTransportista_IdAndNombreContainingIgnoreCase(tid, term, pageable);
-	   return res.map(clienteMapper::toDTO);
+		 String term = (q == null) ? "" : q.trim();
+		 Pageable pageable = PageRequest.of(page, size, Sort.by("nombre").ascending());
+
+		 // ===== INICIO CAMBIO NUEVO =====
+		 if (tenant.isAdmin()) {
+			 return clienteRepository.findByNombreContainingIgnoreCase(term, pageable)
+					 .map(clienteMapper::toDTO);
+		 }
+
+		 Long tid = tenant.currentTransportistaIdRequired();
+		 return clienteRepository.findByTransportista_IdAndNombreContainingIgnoreCase(tid, term, pageable)
+				 .map(clienteMapper::toDTO);
+		 // ===== FIN CAMBIO NUEVO =====
 	 }
 }

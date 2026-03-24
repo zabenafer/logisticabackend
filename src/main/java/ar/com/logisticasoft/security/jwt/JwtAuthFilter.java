@@ -63,10 +63,14 @@ public class JwtAuthFilter extends OncePerRequestFilter{
         .map(r -> new SimpleGrantedAuthority("ROLE_" + r.name()))
         .collect(Collectors.toList());
 
+    Long transportistaId = user.getTransportista() != null
+            ? user.getTransportista().getId()
+            : null;
+
     var principal = new UserPrincipal(
         user.getId(),
         user.getUsername(),
-        user.getTransportista().getId(),
+            transportistaId,
         user.getRoles()
     );
 
