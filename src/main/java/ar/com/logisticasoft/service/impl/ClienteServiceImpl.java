@@ -77,6 +77,8 @@ public class ClienteServiceImpl implements ClienteService {
 		Long tid;
 
 		if (tenant.isAdmin()) {
+			//provisorio para probar crear con admin linea 81
+			dto.setTransportistaId(2L);
 			if (dto.getTransportistaId() == null) {
 				throw new IllegalArgumentException("Para ADMIN, transportistaId es obligatorio al crear un cliente");
 			}

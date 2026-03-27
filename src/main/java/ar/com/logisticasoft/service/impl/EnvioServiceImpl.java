@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,10 +31,6 @@ import ar.com.logisticasoft.service.SecuenciaEnvioService;
 
 @Service
 public class EnvioServiceImpl implements EnvioService {
-	
-	
-	@Autowired
-	private SecuenciaEnvioService secuenciaEnvioService;
 
     private final EnvioRepository envioRepository;
     private final EnvioMapper envioMapper;
@@ -45,6 +42,7 @@ public class EnvioServiceImpl implements EnvioService {
     private final EnvioTrackingMapper envioTrackingMapper;
     private final EmailServiceImpl emailServiceImpl;
     private final TenantContext tenant;
+    private final SecuenciaEnvioService secuenciaEnvioService;
 
     public EnvioServiceImpl(EnvioRepository envioRepository,
                             EnvioMapper envioMapper,
@@ -55,7 +53,8 @@ public class EnvioServiceImpl implements EnvioService {
                             EnvioEventoRepository envioEventoRepository,
                             EnvioTrackingMapper envioTrackingMapper,
                             EmailServiceImpl emailServiceImpl,
-                            TenantContext tenant) {
+                            TenantContext tenant,
+                            SecuenciaEnvioService secuenciaEnvioService) {
         this.envioRepository = envioRepository;
         this.envioMapper = envioMapper;
         this.clienteRepository = clienteRepository;
@@ -66,21 +65,57 @@ public class EnvioServiceImpl implements EnvioService {
         this.envioTrackingMapper = envioTrackingMapper;
         this.emailServiceImpl = emailServiceImpl;
         this.tenant = tenant;
+        this.secuenciaEnvioService = secuenciaEnvioService;
+    }
+
+    private Long resolveTransportistaIdParaCrear(EnvioDTO dto) {
+        if (tenant.isAdmin()) {
+            if (dto.getTransportistaId() == null) {
+                throw new IllegalArgumentException("Para ADMIN, transportistaId es obligatorio al crear un envío");
+            }
+            return dto.getTransportistaId();
+        }
+        return tenant.currentTransportistaIdRequired();
+    }
+
+    private Envio buscarEnvioEnAmbito(Long id) {
+        if (tenant.isAdmin()) {
+            return envioRepository.findById(id)
+                    .orElseThrow(() -> new RuntimeException("Envío no encontrado con id " + id));
+        }
+
+        Long tid = tenant.currentTransportistaIdRequired();
+        return envioRepository.findByIdAndTransportista_Id(id, tid)
+                .orElseThrow(() -> new RuntimeException("Envío no encontrado con id " + id));
+    }
+
+    private Cliente buscarClienteDelTransportista(Long clienteId, Long transportistaId) {
+        return clienteRepository.findByIdAndTransportista_Id(clienteId, transportistaId)
+                .orElseThrow(() -> new RuntimeException(
+                        "Cliente no encontrado con id " + clienteId + " para el transportista " + transportistaId));
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<EnvioDTO> listarTodos() {
-        return envioRepository.findAll()
-                .stream()
-                .map(envioMapper::toDTO)
-                .collect(Collectors.toList());
+        if (tenant.isAdmin()) {
+            return envioRepository.findAll(Sort.by(Sort.Direction.ASC, "fechaCreacion")).stream()
+                    .map(envioMapper::toDTO)
+                    .collect(Collectors.toList());
+        }
+        return listarPorTransportista();
     }
 
     @Override
     @Transactional(readOnly = true)
     public EnvioDTO buscarPorId(Long id) {
-        return envioRepository.findById(id)
+        if (tenant.isAdmin()) {
+            return envioRepository.findById(id)
+                    .map(envioMapper::toDTO)
+                    .orElse(null);
+        }
+        Long tid = tenant.currentTransportistaIdRequired();
+        return envioRepository.findByIdAndTransportista_Id(id, tid)
                 .map(envioMapper::toDTO)
                 .orElse(null);
     }
@@ -88,29 +123,29 @@ public class EnvioServiceImpl implements EnvioService {
     @Override
     @Transactional
     public EnvioDTO guardar(EnvioDTO dto) {
-        Envio envio = envioMapper.toEntity(dto);
         Long tid = tenant.currentTransportistaId();
 
-     // Relaciones usando IDs
-        if (dto.getClienteId() != null) {
-            Cliente cliente = clienteRepository.findById(dto.getClienteId())
-                    .orElseThrow(() -> new RuntimeException("Cliente no encontrado con id " + dto.getClienteId()));
-            envio.setCliente(cliente);
+        if (dto.getClienteId() == null) {
+            throw new RuntimeException("clienteId es obligatorio");
         }
+        if (dto.getEstadoId() == null) {
+            throw new RuntimeException("estadoId es obligatorio");
+        }
+        Cliente cliente = buscarClienteDelTransportista(dto.getClienteId(), tid);
 
         Transportista transportista = transportistaRepository.findById(tid)
-                .orElseThrow(() -> new RuntimeException("Transportista no encontrado con id " + dto.getTransportistaId()));
-        envio.setTransportista(transportistaRepository.getReferenceById(tid));
-        
-        // Generar número de seguimiento usando el transportista
+                .orElseThrow(() -> new RuntimeException("Transportista no encontrado con id " + tid));
+
+        EstadoEnvio estado = estadoEnvioRepository.findById(dto.getEstadoId())
+                .orElseThrow(() -> new RuntimeException("Estado no encontrado con id " + dto.getEstadoId()));
+
+        Envio envio = envioMapper.toEntity(dto);
+        envio.setCliente(cliente);
+        envio.setTransportista(transportista);
+        envio.setEstadoActual(estado);
+
         String nroSeguimiento = secuenciaEnvioService.generarNumeroSeguimiento(transportista);
         envio.setNroSeguimiento(nroSeguimiento);
-
-        if (dto.getEstadoId() != null) {
-            EstadoEnvio estado = estadoEnvioRepository.findById(dto.getEstadoId())
-                    .orElseThrow(() -> new RuntimeException("Estado no encontrado con id " + dto.getEstadoId()));
-            envio.setEstadoActual(estado);
-        }
 
         if (dto.getLocalidadOrigenId() != null) {
             Localidad origen = localidadRepository.findById(dto.getLocalidadOrigenId())
@@ -126,34 +161,33 @@ public class EnvioServiceImpl implements EnvioService {
 
         envio.setFechaCreacion(LocalDateTime.now());
         envio.setFechaActualizacion(LocalDateTime.now());
-        
-        emailServiceImpl.enviarMail(envio.getTransportista(),
-        		envio.getCliente().getEmail(),
-        		"Nuevo Envío Creado - " + envio.getNroSeguimiento(),
-        		"Estimado cliente, su envío fue generado.\n\nNúmero de seguimiento: " 
-        			    + envio.getNroSeguimiento() + "\nEstado: " + envio.getEstadoActual().getNombre());
-
         Envio guardado = envioRepository.save(envio);
-        // Crear evento inicial
-        if (guardado.getEstadoActual() != null) {
-            EnvioEvento evento = new EnvioEvento();
-            evento.setEnvio(guardado);
-            evento.setEstado(guardado.getEstadoActual());
-            evento.setFechaHora(LocalDateTime.now());
-            evento.setObservacion("Envio creado con estado inicial: " + guardado.getEstadoActual().getNombre());
-            envioEventoRepository.save(evento);
-        }
+        EnvioEvento evento = new EnvioEvento();
+        evento.setEnvio(guardado);
+        evento.setEstado(guardado.getEstadoActual());
+        evento.setFechaHora(LocalDateTime.now());
+        evento.setObservacion("Envio creado con estado inicial: " + guardado.getEstadoActual().getNombre());
+        envioEventoRepository.save(evento);
+        
+        emailServiceImpl.enviarMail(
+                guardado.getTransportista(),
+                guardado.getCliente().getEmail(),
+        		"Nuevo Envío Creado - " + guardado.getNroSeguimiento(),
+        		"Estimado cliente, su envío fue generado.\n\nNúmero de seguimiento: " 
+        			    + guardado.getNroSeguimiento() + "\nEstado: " + guardado.getEstadoActual().getNombre());
+
         return envioMapper.toDTO(guardado);
     }
 
     @Override
     @Transactional
     public EnvioDTO modificar(Long id, EnvioDTO dto) {
-    	Long tid = tenant.currentTransportistaId();
-        Envio existente = envioRepository.findByIdAndTransportista_Id(id, tid)
-                .orElseThrow(() -> new RuntimeException("Envío no encontrado con id " + id));
 
-        // Campos simples
+        Envio existente = buscarEnvioEnAmbito(id);
+        EstadoEnvio estadoPrevio = existente.getEstadoActual();
+        EstadoEnvio nuevoEstado = null;
+        boolean cambioEstado = false;
+
         if (dto.getHoraEntregaDesde() != null) existente.setHoraEntregaDesde(dto.getHoraEntregaDesde());
         if (dto.getHoraEntregaHasta() != null) existente.setHoraEntregaHasta(dto.getHoraEntregaHasta());
         if (dto.getDireccionOrigen() != null) existente.setDireccionOrigen(dto.getDireccionOrigen());
@@ -161,10 +195,9 @@ public class EnvioServiceImpl implements EnvioService {
 	    if (dto.getPrecio() != null) existente.setPrecio(dto.getPrecio());
 	    if (dto.getCantidad() != null) existente.setCantidad(dto.getCantidad());
 
-        // Relaciones usando IDs
         if (dto.getClienteId() != null) {
-            Cliente cliente = clienteRepository.findById(dto.getClienteId())
-                    .orElseThrow(() -> new RuntimeException("Cliente no encontrado con id " + dto.getClienteId()));
+            Long tidDelEnvio = existente.getTransportista().getId();
+            Cliente cliente = buscarClienteDelTransportista(dto.getClienteId(), tidDelEnvio);
             existente.setCliente(cliente);
         }
 
@@ -173,12 +206,6 @@ public class EnvioServiceImpl implements EnvioService {
                     .orElseThrow(() -> new RuntimeException("Transportista no encontrado con id " + dto.getTransportistaId()));
             existente.setTransportista(transportista);
         }
-
-//        if (dto.getEstadoId() != null) {
-//            EstadoEnvio estado = estadoEnvioRepository.findById(dto.getEstadoId())
-//                    .orElseThrow(() -> new RuntimeException("Estado no encontrado con id " + dto.getEstadoId()));
-//            existente.setEstadoActual(estado);
-//        }
 
         if (dto.getLocalidadOrigenId() != null) {
             Localidad origen = localidadRepository.findById(dto.getLocalidadOrigenId())
@@ -191,32 +218,45 @@ public class EnvioServiceImpl implements EnvioService {
                     .orElseThrow(() -> new RuntimeException("Localidad destino no encontrada con id " + dto.getLocalidadDestinoId()));
             existente.setLocalidadDestino(destino);
         }
-        EstadoEnvio estadoPrevio = existente.getEstadoActual();
-        // Solo registrar evento si cambió el estado
-        if (dto.getEstadoId() != null && !dto.getEstadoId().equals(estadoPrevio.getId())) {
-            EstadoEnvio nuevoEstado = estadoEnvioRepository.findById(dto.getEstadoId())
-                    .orElseThrow(() -> new RuntimeException("Estado no encontrado con id " + dto.getEstadoId()));
 
-            existente.setEstadoActual(nuevoEstado);
+        if (dto.getEstadoId() != null) {
+            Long estadoActualId = (estadoPrevio != null) ? estadoPrevio.getId() : null;
 
+            if (estadoActualId == null || !estadoActualId.equals(dto.getEstadoId())) {
+                nuevoEstado = estadoEnvioRepository.findById(dto.getEstadoId())
+                        .orElseThrow(() -> new RuntimeException(
+                                "Estado no encontrado con id " + dto.getEstadoId()));
+
+                existente.setEstadoActual(nuevoEstado);
+                cambioEstado = true;
+            }
+        }
+        existente.setFechaActualizacion(LocalDateTime.now());
+
+        Envio actualizado = envioRepository.save(existente);
+
+        if (cambioEstado) {
             EnvioEvento evento = new EnvioEvento();
-            evento.setEnvio(existente);
+            evento.setEnvio(actualizado);
             evento.setEstado(nuevoEstado);
             evento.setFechaHora(LocalDateTime.now());
-            evento.setObservacion("Cambio de estado de " + estadoPrevio.getNombre() + " a " + nuevoEstado.getNombre());
-            
-            emailServiceImpl.enviarMail(
-            		existente.getTransportista(),
-            		existente.getCliente().getEmail(),
-            	    "Actualización de Envío - " + existente.getNroSeguimiento(),
-            	    "Su envío cambió de estado a: " + existente.getEstadoActual().getNombre()
-            	);
-            
+
+            if (estadoPrevio != null) {
+                evento.setObservacion("Cambio de estado de " + estadoPrevio.getNombre() + " a " + nuevoEstado.getNombre());
+            } else {
+                evento.setObservacion("Cambio de estado a " + nuevoEstado.getNombre());
+            }
+
             envioEventoRepository.save(evento);
+
+            emailServiceImpl.enviarMail(
+                    actualizado.getTransportista(),
+                    actualizado.getCliente().getEmail(),
+                    "Actualización de Envío - " + actualizado.getNroSeguimiento(),
+                    "Su envío cambió de estado a: " + nuevoEstado.getNombre()
+            );
         }
 
-        existente.setFechaActualizacion(LocalDateTime.now());
-        Envio actualizado = envioRepository.save(existente);
         return envioMapper.toDTO(actualizado);
     }
 
@@ -235,20 +275,44 @@ public class EnvioServiceImpl implements EnvioService {
         envioRepository.save(existente);
         return false;
     }
-    
+
+    @Override
     @Transactional
     public void cambiarEstado(Long id, Long estadoId) {
-	
-        Envio existente = envioRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Envío no encontrado con id " + id));
-        
+        Envio existente = buscarEnvioEnAmbito(id);
+
         EstadoEnvio nuevoEstado = estadoEnvioRepository.findById(estadoId)
                 .orElseThrow(() -> new RuntimeException("Estado no encontrado con id " + estadoId));
-        
+
+        EstadoEnvio estadoPrevio = existente.getEstadoActual();
+
+        if (estadoPrevio != null && estadoPrevio.getId().equals(nuevoEstado.getId())) {
+            return;
+        }
+
         existente.setEstadoActual(nuevoEstado);
         existente.setFechaActualizacion(LocalDateTime.now());
-        
         envioRepository.save(existente);
+
+        EnvioEvento evento = new EnvioEvento();
+        evento.setEnvio(existente);
+        evento.setEstado(nuevoEstado);
+        evento.setFechaHora(LocalDateTime.now());
+
+        if (estadoPrevio != null) {
+            evento.setObservacion("Cambio de estado de " + estadoPrevio.getNombre() + " a " + nuevoEstado.getNombre());
+        } else {
+            evento.setObservacion("Cambio de estado a " + nuevoEstado.getNombre());
+        }
+
+        envioEventoRepository.save(evento);
+
+        emailServiceImpl.enviarMail(
+                existente.getTransportista(),
+                existente.getCliente().getEmail(),
+                "Actualización de Envío - " + existente.getNroSeguimiento(),
+                "Su envío cambió de estado a: " + nuevoEstado.getNombre()
+        );
     }
 
 	@Override
@@ -261,8 +325,13 @@ public class EnvioServiceImpl implements EnvioService {
 	@Override	
 	@Transactional(readOnly = true)
 	public List<EnvioDTO> listarPorTransportista() {
-		Long tid = tenant.currentTransportistaId();
-		List<Envio> envios = envioRepository.findByTransportistaIdOrderByFechaCreacionDesc(tid);
+        List<Envio> envios;
+        if (tenant.isAdmin()) {
+            envios = envioRepository.findAll(Sort.by(Sort.Direction.ASC, "fechaCreacion"));
+        } else {
+            Long tid = tenant.currentTransportistaIdRequired();
+            envios = envioRepository.findByTransportistaIdOrderByFechaCreacionDesc(tid);
+        }
         return envios.stream()
                 .map(envioMapper::toDTO)
                 .collect(Collectors.toList());
