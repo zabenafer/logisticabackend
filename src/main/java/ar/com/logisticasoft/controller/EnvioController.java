@@ -2,6 +2,7 @@ package ar.com.logisticasoft.controller;
 
 import java.util.List;
 
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -12,8 +13,8 @@ import ar.com.logisticasoft.dto.EnvioTrackingDTO;
 import ar.com.logisticasoft.security.UserPrincipal;
 import ar.com.logisticasoft.service.EnvioService;
 
+@Slf4j
 @RestController
-@CrossOrigin(origins = "*")
 @RequestMapping("/api/envios")
 public class EnvioController {
 
@@ -31,8 +32,7 @@ public class EnvioController {
         return ResponseEntity.ok(envios);
     }
 
-    // Buscar envío por ID
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN','ADMIN_TRANSPORTISTA','OPERADOR')")
     @GetMapping("/{id}")
     public ResponseEntity<EnvioDTO> buscarPorId(@PathVariable Long id) {
         EnvioDTO envio = envioService.buscarPorId(id);
@@ -52,46 +52,35 @@ public class EnvioController {
             return ResponseEntity.notFound().build();
         }
     }
-    
-    // Nuevo endpoint: deriva el TID del token
-    @GetMapping
-    public ResponseEntity<List<EnvioDTO>> listarMisEnvios(
-        @AuthenticationPrincipal UserPrincipal principal) {
 
-      var envios = envioService.listarPorTransportista();
-      if (envios.isEmpty()) return ResponseEntity.noContent().build();
-      return ResponseEntity.ok(envios);
+    @PreAuthorize("hasAnyRole('ADMIN','ADMIN_TRANSPORTISTA','OPERADOR')")
+    @GetMapping
+    public ResponseEntity<List<EnvioDTO>> listarMisEnvios() {
+        var envios = envioService.listarPorTransportista();
+        if (envios.isEmpty()) return ResponseEntity.noContent().build();
+        log.info("Response Envio: " + envios);
+        return ResponseEntity.ok(envios);
     }
 
-    // (Opcional) Endpoint viejo pero validado
-    //@PreAuthorize("#transportistaId == principal.transportistaId() or hasRole('ADMIN')")
-    //@GetMapping("/transportista/{transportistaId}")
-    //public ResponseEntity<List<EnvioDTO>> listarPorTransportista(@PathVariable Long transportistaId) {
-    //  var envios = envioService.listarPorTransportista(transportistaId);
-    //  if (envios.isEmpty()) return ResponseEntity.noContent().build();
-    //  return ResponseEntity.ok(envios);
-    //}
-
-    // Crear un nuevo envío
+    @PreAuthorize("hasAnyRole('ADMIN','ADMIN_TRANSPORTISTA')")
     @PostMapping
     public ResponseEntity<EnvioDTO> crear(@RequestBody EnvioDTO dto) {
-    	// Nos aseguramos que el número de seguimiento venga vacío
-        //dto.setNroSeguimiento(null);
         EnvioDTO guardado = envioService.guardar(dto);
         return ResponseEntity.ok(guardado);
     }
 
-    // Modificar un envío existente
+    @PreAuthorize("hasAnyRole('ADMIN','ADMIN_TRANSPORTISTA')")
     @PutMapping("/{id}")
     public ResponseEntity<EnvioDTO> modificar(@PathVariable Long id, @RequestBody EnvioDTO dto) {
-    	 // No permitir modificar el número de seguimiento manualmente
         dto.setNroSeguimiento(null);
+        dto.setTransportistaId(null);
         EnvioDTO actualizado = envioService.modificar(id, dto);
         return ResponseEntity.ok(actualizado);
     }
     
     public record CambiarEstadoReq(Long estadoId) {}
     // Modificar un envío existente
+    @PreAuthorize("hasAnyRole('ADMIN','ADMIN_TRANSPORTISTA')")
     @PatchMapping("/{id}/estado")
     public ResponseEntity<Void> cambiarEstado(@PathVariable Long id, @RequestBody CambiarEstadoReq req) {
         envioService.cambiarEstado(id, req.estadoId());

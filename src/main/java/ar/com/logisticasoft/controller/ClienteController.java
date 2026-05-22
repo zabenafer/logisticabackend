@@ -26,14 +26,12 @@ import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 @RestController
-@CrossOrigin(origins = "*")
 @RequestMapping("/api/clientes")
 public class ClienteController {
 	
     private final ClienteService clienteService;
-
     // 🔹 Inyección por constructor (Spring lo detecta, no hace falta @Autowired)
-    public ClienteController(ClienteService clienteService, EnvioService envioService) {
+    public ClienteController(ClienteService clienteService) {
         this.clienteService = clienteService;
     }
 																																																																										
@@ -42,7 +40,8 @@ public class ClienteController {
 	public List<ClienteDTO> listarTodos() {
 		return clienteService.listarTodos();
 	}
-	
+
+    @PreAuthorize("hasAnyRole('ADMIN','ADMIN_TRANSPORTISTA','OPERADOR')")
     @GetMapping("/{id}")
     public ResponseEntity<ClienteDTO> getClienteById(@PathVariable Long id) {
     	ClienteDTO clienteDTO = clienteService.buscarPorId(id);
@@ -52,19 +51,17 @@ public class ClienteController {
             return ResponseEntity.notFound().build();
         }
     }
-    
-    // Nuevo endpoint: deriva el TID del token
+
+    @PreAuthorize("hasAnyRole('ADMIN','ADMIN_TRANSPORTISTA','OPERADOR')")
     @GetMapping
     public ResponseEntity<List<ClienteDTO>> listarMisClientes(
         @AuthenticationPrincipal UserPrincipal principal) {
-      //Long tid = principal.transportistaId();
       var clientes = clienteService.listarPorTransportista();
       if (clientes.isEmpty()) return ResponseEntity.noContent().build();
       return ResponseEntity.ok(clientes);
     }
-    
-    // 📌 Crear un cliente nuevo
-    @PreAuthorize("hasRole('ADMIN') or hasRole('TRANSPORTISTA')")
+
+    @PreAuthorize("hasAnyRole('ADMIN','ADMIN_TRANSPORTISTA')")
     @PostMapping
     public ResponseEntity<ClienteDTO> createCliente(@RequestBody ClienteDTO clienteDTO) {
         try {
@@ -76,7 +73,7 @@ public class ClienteController {
         }
     }
 
-    // 📌 Actualizar un cliente existente
+    @PreAuthorize("hasAnyRole('ADMIN','ADMIN_TRANSPORTISTA')")
     @PutMapping("/{id}")
     public ResponseEntity<ClienteDTO> updateCliente(@PathVariable Long id, @RequestBody ClienteDTO clienteDTO) {
         try {
@@ -94,7 +91,7 @@ public class ClienteController {
         }
     }
 
-    // 📌 Eliminar un cliente
+    @PreAuthorize("hasAnyRole('ADMIN','ADMIN_TRANSPORTISTA')")
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteCliente(@PathVariable Long id) {
         if (clienteService.eliminar(id)) {
@@ -105,7 +102,8 @@ public class ClienteController {
     }
     
 	// GET /api/clientes?q=fer&transportistaId=5&page=0&size=10
-	 @GetMapping("/buscarClientesAutocomplete")
+    @PreAuthorize("hasAnyRole('ADMIN','ADMIN_TRANSPORTISTA','OPERADOR')")
+    @GetMapping("/buscarClientesAutocomplete")
 	 public ResponseEntity<List<ClienteDTO>> buscar(
 	     @RequestParam(defaultValue = "") String q,
 	     @RequestParam(defaultValue = "0") int page,

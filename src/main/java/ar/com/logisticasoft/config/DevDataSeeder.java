@@ -5,6 +5,7 @@ import java.util.Set;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import ar.com.logisticasoft.entity.Role;
 import ar.com.logisticasoft.entity.Transportista;
@@ -13,6 +14,7 @@ import ar.com.logisticasoft.repository.TransportistaRepository;
 import ar.com.logisticasoft.repository.UserAccountRepository;
 
 @Configuration
+@Profile("dev")
 public class DevDataSeeder {
 
   @Bean
@@ -29,7 +31,7 @@ public class DevDataSeeder {
         u.setUsername("admin");
         u.setEmail("admin@demo.com");
         u.setPasswordHash(encoder.encode("admin")); // <-- password
-        u.setTransportista(t1);                        // vinculado a TID=1
+        u.setTransportista(null);
         u.setRoles(Set.of(Role.ADMIN));
         u.setEnabled(true);
         users.save(u);
@@ -40,8 +42,8 @@ public class DevDataSeeder {
           u.setUsername("mondez");
           u.setEmail("mondez@demo.com");
           u.setPasswordHash(encoder.encode("mondez")); // <-- password
-          u.setTransportista(t2);                        // vinculado a TID=1
-          u.setRoles(Set.of(Role.TRANSPORTISTA));
+          u.setTransportista(t2);
+          u.setRoles(Set.of(Role.ADMIN_TRANSPORTISTA));
           u.setEnabled(true);
           users.save(u);
         }
@@ -51,8 +53,8 @@ public class DevDataSeeder {
           u.setUsername("correo");
           u.setEmail("correoarg@demo.com");
           u.setPasswordHash(encoder.encode("correo")); // <-- password
-          u.setTransportista(t3);                        // vinculado a TID=1
-          u.setRoles(Set.of(Role.TRANSPORTISTA));
+          u.setTransportista(t3);
+          u.setRoles(Set.of(Role.ADMIN_TRANSPORTISTA));
           u.setEnabled(true);
           users.save(u);
         }

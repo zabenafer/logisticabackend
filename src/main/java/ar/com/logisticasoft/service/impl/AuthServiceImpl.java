@@ -37,9 +37,13 @@ public class AuthServiceImpl implements AuthService {
 
 	   String accessToken = jwtService.generateAccessToken(user);
 
+		 Long transportistaId = user.getTransportista() != null
+				 ? user.getTransportista().getId()
+				 : null;
+
 	    var body = new LoginResponse(
 	            accessToken,
-	            user.getTransportista().getId(),
+				transportistaId,
 	            user.getUsername(),
 	            user.getRoles().stream().map(Enum::name).collect(Collectors.toList())
         );
