@@ -41,7 +41,7 @@ public class ClienteController {
 		return clienteService.listarTodos();
 	}
 
-    @PreAuthorize("hasAnyRole('ADMIN','ADMIN_TRANSPORTISTA','OPERADOR')")
+    @PreAuthorize("hasAnyRole('ADMIN','TRANSPORTISTA','OPERADOR')")
     @GetMapping("/{id}")
     public ResponseEntity<ClienteDTO> getClienteById(@PathVariable Long id) {
     	ClienteDTO clienteDTO = clienteService.buscarPorId(id);
@@ -52,7 +52,7 @@ public class ClienteController {
         }
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN','ADMIN_TRANSPORTISTA','OPERADOR')")
+    @PreAuthorize("hasAnyRole('ADMIN','TRANSPORTISTA','OPERADOR')")
     @GetMapping
     public ResponseEntity<List<ClienteDTO>> listarMisClientes(
         @AuthenticationPrincipal UserPrincipal principal) {
@@ -61,7 +61,7 @@ public class ClienteController {
       return ResponseEntity.ok(clientes);
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN','ADMIN_TRANSPORTISTA')")
+    @PreAuthorize("hasAnyRole('ADMIN','TRANSPORTISTA')")
     @PostMapping
     public ResponseEntity<ClienteDTO> createCliente(@RequestBody ClienteDTO clienteDTO) {
         try {
@@ -73,7 +73,7 @@ public class ClienteController {
         }
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN','ADMIN_TRANSPORTISTA')")
+    @PreAuthorize("hasAnyRole('ADMIN','TRANSPORTISTA')")
     @PutMapping("/{id}")
     public ResponseEntity<ClienteDTO> updateCliente(@PathVariable Long id, @RequestBody ClienteDTO clienteDTO) {
         try {
@@ -91,7 +91,7 @@ public class ClienteController {
         }
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN','ADMIN_TRANSPORTISTA')")
+    @PreAuthorize("hasAnyRole('ADMIN','TRANSPORTISTA')")
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteCliente(@PathVariable Long id) {
         if (clienteService.eliminar(id)) {
@@ -102,7 +102,7 @@ public class ClienteController {
     }
     
 	// GET /api/clientes?q=fer&transportistaId=5&page=0&size=10
-    @PreAuthorize("hasAnyRole('ADMIN','ADMIN_TRANSPORTISTA','OPERADOR')")
+    @PreAuthorize("hasAnyRole('ADMIN','TRANSPORTISTA','OPERADOR')")
     @GetMapping("/buscarClientesAutocomplete")
 	 public ResponseEntity<List<ClienteDTO>> buscar(
 	     @RequestParam(defaultValue = "") String q,

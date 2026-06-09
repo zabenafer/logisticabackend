@@ -2,8 +2,10 @@ package ar.com.logisticasoft.entity;
 
 public enum Role {
     ADMIN,
-    ADMIN_TRANSPORTISTA,
+    TRANSPORTISTA,
     OPERADOR,
-    CHOFER
+    CHOFER,
+    CLIENTE,
+    DEPOSITO
 }
 

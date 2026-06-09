@@ -17,4 +17,5 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, Long>{
 	    where lower(u.username) = lower(:login) or lower(u.email) = lower(:login)
 	  """)
 	  Optional<UserAccount> findByUsernameOrEmail(@Param("login") String login);
+	  Optional<UserAccount> findByClerkUserId(String clerkUserId);
 }
