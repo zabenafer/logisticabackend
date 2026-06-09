@@ -26,37 +26,47 @@ public class DevDataSeeder {
       Transportista t2 = transportistas.findById(2L).orElseThrow();
       Transportista t3 = transportistas.findById(3L).orElseThrow();
 
-      if (users.findByUsername("admin").isEmpty()) {
-        UserAccount u = new UserAccount();
-        u.setUsername("admin");
-        u.setEmail("admin@demo.com");
-        u.setPasswordHash(encoder.encode("admin")); // <-- password
-        u.setTransportista(null);
-        u.setRoles(Set.of(Role.ADMIN));
-        u.setEnabled(true);
-        users.save(u);
-      }
-      
-      if (users.findByUsername("mondez").isEmpty()) {
-          UserAccount u = new UserAccount();
-          u.setUsername("mondez");
-          u.setEmail("mondez@demo.com");
-          u.setPasswordHash(encoder.encode("mondez")); // <-- password
-          u.setTransportista(t2);
-          u.setRoles(Set.of(Role.ADMIN_TRANSPORTISTA));
-          u.setEnabled(true);
-          users.save(u);
+        if (users.findByUsername("admin").isEmpty()) {
+            UserAccount u = new UserAccount();
+            u.setUsername("admin");
+            u.setEmail("zabenafer@gmail.com");
+            u.setPasswordHash(encoder.encode("admin")); // <-- password
+            u.setTransportista(null);
+            u.setRoles(Set.of(Role.ADMIN));
+            u.setEnabled(true);
+            users.save(u);
         }
-      
-      if (users.findByUsername("correo").isEmpty()) {
-          UserAccount u = new UserAccount();
-          u.setUsername("correo");
-          u.setEmail("correoarg@demo.com");
-          u.setPasswordHash(encoder.encode("correo")); // <-- password
-          u.setTransportista(t3);
-          u.setRoles(Set.of(Role.ADMIN_TRANSPORTISTA));
-          u.setEnabled(true);
-          users.save(u);
+
+        if (users.findByUsername("mondez").isEmpty()) {
+            UserAccount u = new UserAccount();
+            u.setUsername("mondez");
+            u.setEmail("zabenaferfotos@gmail.com");
+            u.setPasswordHash(encoder.encode("mondez")); // <-- password
+            u.setTransportista(t2);
+            u.setRoles(Set.of(Role.TRANSPORTISTA));
+            u.setEnabled(true);
+            users.save(u);
+        }
+
+        if (users.findByUsername("cliente").isEmpty()) {
+            UserAccount u = new UserAccount();
+            u.setUsername("cliente");
+            u.setEmail("cliente@gmail.com");
+            u.setPasswordHash(encoder.encode("cliente")); // <-- password
+            u.setTransportista(t3);
+            u.setRoles(Set.of(Role.CLIENTE));
+            u.setEnabled(true);
+            users.save(u);
+        }
+        if (users.findByUsername("deposito").isEmpty()) {
+            UserAccount u = new UserAccount();
+            u.setUsername("deposito");
+            u.setEmail("zabenaferfotos3@gmail.com");
+            u.setPasswordHash(encoder.encode("deposito")); // <-- password
+            u.setTransportista(t2);
+            u.setRoles(Set.of(Role.DEPOSITO));
+            u.setEnabled(true);
+            users.save(u);
         }
     };
   }

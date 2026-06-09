@@ -32,7 +32,7 @@ public class EnvioController {
         return ResponseEntity.ok(envios);
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN','ADMIN_TRANSPORTISTA','OPERADOR')")
+    @PreAuthorize("hasAnyRole('ADMIN','TRANSPORTISTA','OPERADOR')")
     @GetMapping("/{id}")
     public ResponseEntity<EnvioDTO> buscarPorId(@PathVariable Long id) {
         EnvioDTO envio = envioService.buscarPorId(id);
@@ -53,7 +53,7 @@ public class EnvioController {
         }
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN','ADMIN_TRANSPORTISTA','OPERADOR')")
+    @PreAuthorize("hasAnyRole('ADMIN','TRANSPORTISTA','OPERADOR')")
     @GetMapping
     public ResponseEntity<List<EnvioDTO>> listarMisEnvios() {
         var envios = envioService.listarPorTransportista();
@@ -62,14 +62,14 @@ public class EnvioController {
         return ResponseEntity.ok(envios);
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN','ADMIN_TRANSPORTISTA')")
+    @PreAuthorize("hasAnyRole('ADMIN','TRANSPORTISTA')")
     @PostMapping
     public ResponseEntity<EnvioDTO> crear(@RequestBody EnvioDTO dto) {
         EnvioDTO guardado = envioService.guardar(dto);
         return ResponseEntity.ok(guardado);
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN','ADMIN_TRANSPORTISTA')")
+    @PreAuthorize("hasAnyRole('ADMIN','TRANSPORTISTA')")
     @PutMapping("/{id}")
     public ResponseEntity<EnvioDTO> modificar(@PathVariable Long id, @RequestBody EnvioDTO dto) {
         dto.setNroSeguimiento(null);
@@ -80,7 +80,7 @@ public class EnvioController {
     
     public record CambiarEstadoReq(Long estadoId) {}
     // Modificar un envío existente
-    @PreAuthorize("hasAnyRole('ADMIN','ADMIN_TRANSPORTISTA')")
+    @PreAuthorize("hasAnyRole('ADMIN','TRANSPORTISTA')")
     @PatchMapping("/{id}/estado")
     public ResponseEntity<Void> cambiarEstado(@PathVariable Long id, @RequestBody CambiarEstadoReq req) {
         envioService.cambiarEstado(id, req.estadoId());
