@@ -106,10 +106,15 @@ public class ClerkAuthFilter extends OncePerRequestFilter {
                 ? user.getUsername()
                 : user.getEmail();
 
+        Long clienteId = user.getCliente() != null
+                ? user.getCliente().getId()
+                : null;
+
         var principal = new UserPrincipal(
                 user.getId(),
                 username,
                 transportistaId,
+                clienteId,
                 user.getRoles()
         );
 

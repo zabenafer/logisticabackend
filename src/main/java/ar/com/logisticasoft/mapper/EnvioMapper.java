@@ -4,6 +4,7 @@ import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.Named;
 
+import ar.com.logisticasoft.dto.ClienteEnvioResumenDTO;
 import ar.com.logisticasoft.dto.EnvioDTO;
 import ar.com.logisticasoft.entity.Cliente;
 import ar.com.logisticasoft.entity.Envio;
@@ -14,7 +15,7 @@ import ar.com.logisticasoft.entity.Transportista;
 @Mapper(componentModel = "spring", uses = {EnvioEventoMapper.class})
 public interface EnvioMapper {
 
-    // Entity → DTO
+    // Entity → DTO completo
     @Mapping(source = "nroSeguimiento", target = "nroSeguimiento")
     @Mapping(source = "cantidad", target = "cantidad")
     @Mapping(source = "precio", target = "precio")
@@ -34,10 +35,17 @@ public interface EnvioMapper {
     @Mapping(source = "localidadDestino.provincia.pais.nombre", target = "paisDestino")
     EnvioDTO toDTO(Envio envio);
 
+    // Entity → DTO resumen para dashboard cliente
+    @Mapping(source = "estadoActual.nombre", target = "estadoActual")
+    @Mapping(source = "transportista.nombreEmpresa", target = "nombreEmpresa")
+    @Mapping(source = "localidadOrigen.nombre", target = "localidadOrigen")
+    @Mapping(source = "localidadOrigen.provincia.nombre", target = "provinciaOrigen")
+    @Mapping(source = "localidadDestino.nombre", target = "localidadDestino")
+    @Mapping(source = "localidadDestino.provincia.nombre", target = "provinciaDestino")
+    ClienteEnvioResumenDTO toClienteResumenDTO(Envio envio);
+
     // DTO → Entity
     @Mapping(target = "nroSeguimiento", ignore = true)
-    //@Mapping(target = "cantidad", ignore = true)
-    //@Mapping(target = "precio", ignore = true)
     @Mapping(source = "clienteId", target = "cliente", qualifiedByName = "mapClienteFromId")
     @Mapping(source = "transportistaId", target = "transportista", qualifiedByName = "mapTransportistaFromId", ignore = true)
     @Mapping(source = "estadoId", target = "estadoActual", qualifiedByName = "mapEstadoFromId")
@@ -45,7 +53,6 @@ public interface EnvioMapper {
     @Mapping(source = "localidadDestinoId", target = "localidadDestino", qualifiedByName = "mapLocalidadFromId")
     Envio toEntity(EnvioDTO dto);
 
-    // Métodos auxiliares para mapear por ID
     @Named("mapClienteFromId")
     default Cliente mapClienteFromId(Long id) {
         if (id == null) return null;

@@ -14,4 +14,10 @@ public interface EnvioRepository extends JpaRepository<Envio, Long> {
 	List<Envio> findByTransportistaIdOrderByFechaCreacionDesc(Long tid);
 	boolean existsByIdAndTransportista_Id(Long id, Long tid);
 	void deleteByIdAndTransportista_Id(Long id, Long tid);
+	// Cliente autenticado
+	List<Envio> findByCliente_IdOrderByFechaCreacionDesc(Long clienteId);
+
+	Optional<Envio> findByIdAndCliente_Id(Long id, Long clienteId);
+
+	Optional<Envio> findByNroSeguimientoAndCliente_Id(String nroSeguimiento, Long clienteId);
 }

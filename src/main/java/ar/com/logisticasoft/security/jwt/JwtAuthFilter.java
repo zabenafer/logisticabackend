@@ -66,11 +66,15 @@ public class JwtAuthFilter extends OncePerRequestFilter{
     Long transportistaId = user.getTransportista() != null
             ? user.getTransportista().getId()
             : null;
+    Long clienteId = user.getCliente() != null
+            ? user.getCliente().getId()
+            : null;
 
     var principal = new UserPrincipal(
         user.getId(),
         user.getUsername(),
             transportistaId,
+            clienteId,
         user.getRoles()
     );
 

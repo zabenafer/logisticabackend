@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import ar.com.logisticasoft.dto.ClienteEnvioResumenDTO;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -322,7 +323,7 @@ public class EnvioServiceImpl implements EnvioService {
                 .orElse(null);
     }
 	
-	@Override	
+	@Override
 	@Transactional(readOnly = true)
 	public List<EnvioDTO> listarPorTransportista() {
         List<Envio> envios;
@@ -336,4 +337,29 @@ public class EnvioServiceImpl implements EnvioService {
                 .map(envioMapper::toDTO)
                 .collect(Collectors.toList());
 	}
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ClienteEnvioResumenDTO> listarResumenPorCliente(Long clienteId) {
+        return envioRepository.findByCliente_IdOrderByFechaCreacionDesc(clienteId)
+                .stream()
+                .map(envioMapper::toClienteResumenDTO)
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public EnvioDTO buscarPorIdYCliente(Long id, Long clienteId) {
+        return envioRepository.findByIdAndCliente_Id(id, clienteId)
+                .map(envioMapper::toDTO)
+                .orElse(null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public EnvioDTO buscarPorNumeroYCliente(String numeroSeguimiento, Long clienteId) {
+        return envioRepository.findByNroSeguimientoAndCliente_Id(numeroSeguimiento, clienteId)
+                .map(envioMapper::toDTO)
+                .orElse(null);
+    }
 }
